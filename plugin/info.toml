@@ -1,0 +1,9 @@
+[meta]
+name = "PitStop"
+author = "ReplayRebuild"
+version = "1.0.1"
+category = "Utilities"
+description = "Search local maps and replays, preload textures, track long waits and adjust graphics in TM2 and Turbo."
+
+[script]
+module = "PitStop"
