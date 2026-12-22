@@ -5,4 +5,7 @@ Find a local map or replay and open it from inside the game. PitStop also helps 
 - Search maps and replays by name, or scan maps only.
 - Review frame delays and long loading times.
 - Reduce graphics effects and restore them from the same panel.
-- Use the optional Windows launcher for read-ahead and live indexing. Download the full ZIP from GitHub for those tools.
+
+**Optional Windows helper**
+
+PitStop.op works on its own and can help reduce loading times. For read-ahead and live indexing, [download the full PitStop ZIP from the latest release](https://github.com/ydooWoody/PitStop/releases/latest). Extract it and launch your game with Start TM2.cmd or Start Turbo.cmd. Speed gains vary by game and system.
