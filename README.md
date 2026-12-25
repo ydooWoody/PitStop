@@ -1,6 +1,6 @@
-# PitStop v1.0.1
+# PitStop v1.1.0
 
-PitStop is one Openplanet plugin for **TrackMania² (ManiaPlanet)** and **Trackmania Turbo**. Version 1.0.1 adds portable launcher selection and keeps the in-game behavior of 1.0.0. The optional Windows helper runs separately.
+PitStop is one Openplanet plugin for **TrackMania² (ManiaPlanet)** and **Trackmania Turbo**. Version 1.1.0 adds a TM2 shortcut to [refresh the editor inventory](#refresh-editor-inventory-in-tm2-experimental) without restarting the game. The shortcut runs entirely in PitStop.op.
 
 ## Quick install
 
