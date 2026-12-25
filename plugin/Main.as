@@ -74,6 +74,9 @@ void RecordFrame(uint gap) {
 
 void Update(float dt) {
     uint now = Time::Now;
+#if MP4
+    ProfileAssetGap(now);
+#endif
 #if TURBO
     AlignTurboClock(now);
 #endif
@@ -165,7 +168,8 @@ void Update(float dt) {
     FastUpdate(a, now);
     SwitchUpdate(a,now);
 #if MP4
-    if (warmTextures || textureTitle!="") TextureUpdate(a,now);
+    UpdateAssetTrip(a,now);
+    if (assetStage==0 && (warmTextures || textureTitle!="")) TextureUpdate(a,now);
 #else
     if (turboWarm || turboPending!="") TurboTextureUpdate(a,now);
 #endif
@@ -190,6 +194,9 @@ void RenderInterface() {
             for (uint i=0;i<frameSummary.Length;i++) frameSummary[i]="";
             frameLog=0;
         }
+#if MP4
+        AssetPanel(cast<CGameManiaPlanet>(GetApp()));
+#endif
         FramePanel();
         LongPanel();
         if (UI::Button(reduced ? "Restore graphics" : "Reduce effects")) Graphics(!reduced);
