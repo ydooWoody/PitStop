@@ -134,6 +134,7 @@ void AssetPanel(CGameManiaPlanet@ app) {
 }
 // Title changes are opt-in at Stations only. Never quit a map or answer a dialog.
 string assetHome, assetVia, assetStatus;
+const uint AssetOutbound = 1, AssetViaMenu = 2, AssetLeaving = 3, AssetReturning = 4, AssetAtStations = 5;
 uint assetStage, assetStarted, assetStepAt;
 
 void EndAssetTrip(const string &in message) {
@@ -146,45 +147,77 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
     if (assetStage == 0) return;
     auto api = app.ManiaPlanetScriptAPI;
     if (app.Editor !is null || app.CurrentPlayground !is null || api.CurrentMap !is null ||
-        loading || browser || now - assetStarted > 120000 || UI::IsKeyDown(UI::Key::Escape)) {
-        EndAssetTrip("Stopped title refresh. Check the active title.");
+        loading || browser || channelPage || UI::IsKeyDown(UI::Key::Escape)) {
+        EndAssetTrip("Stopped automatic return. Original title: " + assetHome);
         return;
     }
-    if (api.ActiveContext_ClassicDialogDisplayed || app.LoadedManiaTitle is null) return;
+    if (now - assetStarted >= 120000) {
+        EndAssetTrip("Refresh timed out. Check the active title and reopen " + assetHome + " if needed.");
+        return;
+    }
+    if (api.ActiveContext_ClassicDialogDisplayed || app.LoadedManiaTitle is null ||
+        api.ActiveContext == CGameManiaPlanetScriptAPI::EContext::Unknown) {
+        assetStepAt = now;
+        return;
+    }
     string id = app.LoadedManiaTitle.TitleId.ToLower();
-    if (id != assetHome.ToLower() && id != assetVia.ToLower()) {
+    bool home = id == assetHome.ToLower();
+    if (!home && id != assetVia.ToLower()) {
         EndAssetTrip("Stopped refresh after another title was selected.");
         return;
     }
-    if (api.ActiveContext == CGameManiaPlanetScriptAPI::EContext::Unknown) return;
     bool atCard = stations && api.ActiveContext == CGameManiaPlanetScriptAPI::EContext::MenuManiaPlanet;
     bool atTitle = !stations && api.ActiveContext == CGameManiaPlanetScriptAPI::EContext::MenuCustom;
     if (!atCard && !atTitle) {
-        EndAssetTrip("Stopped title refresh after leaving menus.");
+        if (api.ActiveContext != CGameManiaPlanetScriptAPI::EContext::MenuManiaPlanet &&
+            api.ActiveContext != CGameManiaPlanetScriptAPI::EContext::MenuCustom)
+            EndAssetTrip("Stopped title refresh after leaving menus.");
+        assetStepAt = now;
         return;
     }
-    if (assetStage == 1 && id == assetVia.ToLower() && atTitle && ready) {
-        assetStage = 2;
+    if (assetStage == AssetReturning) {
+        if (home && atTitle && ready)
+            EndAssetTrip("Returned to " + assetHome + " in " + (now - assetStarted) + " ms. Reopen your map to check the picker.");
+        return;
+    }
+    if (home) return;
+    // Require the intermediate title to have loaded before accepting a return.
+    if (assetStage == AssetOutbound) {
+        if (!atTitle || !ready) return;
+        assetStage = AssetViaMenu;
         assetStepAt = now;
         print("PitStop | asset refresh reached " + id);
-    } else if (assetStage == 2 && id == assetVia.ToLower() && atTitle && ready && now - assetStepAt >= 1000) {
-        // The title reports ready before its menu finishes initialising.
-        assetStage = 4;
-        assetStepAt = now;
-        api.SetMenuStationsActive(true);
-    } else if ((assetStage == 2 || assetStage == 4) && id == assetVia.ToLower() && atCard && now - assetStepAt > 100) {
-        assetStage = 3;
+        return;
+    }
+    if (atCard) {
+        if (assetStage != AssetAtStations) {
+            assetStage = AssetAtStations;
+            assetStepAt = now;
+            return;
+        }
+        if (now - assetStepAt < 250) return;
+        assetStage = AssetReturning;
         print("PitStop | asset refresh returning to " + assetHome);
         api.EnterTitle(assetHome);
-    } else if (assetStage == 3 && id == assetHome.ToLower() && atTitle && ready) {
-        EndAssetTrip("Title reloaded in " + (now - assetStarted) + " ms. Check the picker when you reopen your map.");
+        return;
     }
+    if (assetStage != AssetViaMenu) return;
+    if (!ready || app.MenuManager is null || app.MenuManager.MenuCustom_CurrentManiaApp is null) {
+        assetStepAt = now;
+        return;
+    }
+    if (now - assetStepAt < 1000) return;
+    // Leave only the expected temporary title's main menu, once. Never cache the menu across updates.
+    assetStage = AssetLeaving;
+    assetStepAt = now;
+    print("PitStop | leaving temporary title menu " + id);
+    app.MenuManager.MenuCustom_CurrentManiaApp.Menu_Quit();
 }
 
 void AssetTripPanel(CGameManiaPlanet@ app) {
     if (assetStage != 0) {
         UI::TextWrapped("Reloading " + assetHome + " via " + assetVia + ". Answer any game prompts.");
-        if (assetStage == 4) UI::TextWrapped("If the title menu stays open, click Back to return.");
+        if (assetStage == AssetLeaving && Time::Now - assetStepAt > 5000) UI::TextWrapped("If the title menu stays open, click Back to return.");
         if (UI::Button("Stop automatic return")) EndAssetTrip("Automatic return stopped.");
         return;
     }
@@ -192,7 +225,8 @@ void AssetTripPanel(CGameManiaPlanet@ app) {
         UI::TextWrapped(assetStatus);
         if (UI::Button("Dismiss##asset")) assetStatus = "";
     }
-    if (!stations || lastContext != 1 || browser || channelPage || app.LoadedManiaTitle is null ||
+    if (!stations || lastContext != 1 || browser || channelPage || loading || app.Editor !is null ||
+        app.CurrentPlayground !is null || app.LoadedManiaTitle is null ||
         app.ManiaPlanetScriptAPI is null || app.ManiaPlanetScriptAPI.CurrentMap !is null ||
         app.ManiaPlanetScriptAPI.ActiveContext_ClassicDialogDisplayed) return;
     if (!UI::TreeNode("Refresh editor inventory")) return;
@@ -202,7 +236,7 @@ void AssetTripPanel(CGameManiaPlanet@ app) {
         UI::TextWrapped("Requires an official TM2 environment. Current title: " + home);
     } else {
         // Steam can supply an empty TitleIdsInstalled list even with all four stations.
-        UI::TextWrapped("Reload " + env + " via another title you own. Two loads. Close F3 for prompts. If needed, click Back in the other title. Choose an installed title:");
+        UI::TextWrapped("Reload " + env + " via another title you own. PitStop will return automatically. Close F3 for game prompts. Choose an installed title:");
         string[] choices = {"Lagoon", "Stadium", "Canyon", "Valley"};
         bool first = true;
         for (uint i = 0; i < choices.Length; i++) {
@@ -214,7 +248,7 @@ void AssetTripPanel(CGameManiaPlanet@ app) {
                 assetVia = "TM" + choices[i] + "@nadeo";
                 assetStarted = Time::Now;
                 assetStatus = "";
-                assetStage = 1;
+                assetStage = AssetOutbound;
                 print("PitStop | asset refresh leaving " + home + " via " + assetVia);
                 app.ManiaPlanetScriptAPI.EnterTitle(assetVia);
                 break;
