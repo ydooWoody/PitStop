@@ -1,6 +1,8 @@
-# PitStop v1.1.1
+# PitStop v1.1.2
 
 PitStop is one Openplanet plugin for **TrackMania² (ManiaPlanet)** and **Trackmania Turbo**. Version 1.1.1 returns you to your original TM2 title automatically when you [refresh the editor inventory](#refresh-editor-inventory-in-tm2-experimental). ManiaPlanet stays open. The shortcut runs entirely in PitStop.op.
+
+**Quiet console by default (1.1.2):** PitStop still updates its frame pacing, load timings, counters and progress panels. Routine messages no longer fill the console. To capture detailed timings for profiling, enable **Openplanet Settings > PitStop > Diagnostics > Verbose console diagnostics** before the run. Warnings remain visible regardless of this setting.
 
 ## Quick install
 

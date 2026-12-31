@@ -112,7 +112,7 @@ void DirectUpdate(CGameManiaPlanet@ a,uint now) {
         directNotice="Map shortcut skipped. Check the menu and file.";
         return;
     }
-    print("PitStop | direct map after "+(now-started)+" ms");
+    DiagnosticLog("PitStop | direct map after "+(now-started)+" ms");
     ChooseTrack(a,label.SubStr(5).Replace("/","\\"),label);
 }
 

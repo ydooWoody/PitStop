@@ -131,7 +131,7 @@ void RememberTextures(CGameManiaPlanet@ a,const string &in env) {
     file.Write(names);
     file.Close();
     textureStatus=env+" textures saved for next launch: "+count;
-    print("PitStop | texture profile "+env+" "+count);
+    DiagnosticLog("PitStop | texture profile "+env+" "+count);
 }
 
 void QueueTextures() {
@@ -160,7 +160,7 @@ void QueueTextures() {
             }
         }
         auto folder=TextureFolder(a,env);
-        if (folder is null) { print("PitStop | texture folder unavailable"); return; }
+        if (folder is null) { DiagnosticWarning("PitStop | texture folder unavailable"); return; }
         uint begin=Time::Now, count=0, total=0, peak=0;
         uint maxBytes=1152*1024*1024;
         // One request per menu frame. No updating game settings, waiting for
@@ -182,8 +182,8 @@ void QueueTextures() {
         }
         if (generation!=textureGeneration) return;
         textureStatus=env+" textures requested this visit: "+count;
-        print("PitStop | texture requests "+count+" MiB="+(total/1048576)+" peakMs="+peak+" elapsed="+(Time::Now-begin)+" env="+env);
-    } catch { print("PitStop | texture preload stopped: "+getExceptionInfo()); }
+        DiagnosticLog("PitStop | texture requests "+count+" MiB="+(total/1048576)+" peakMs="+peak+" elapsed="+(Time::Now-begin)+" env="+env);
+    } catch { DiagnosticWarning("PitStop | texture preload stopped: "+getExceptionInfo()); }
 }
 
 bool sawTextureMap, skipTextureVisit;
@@ -224,7 +224,7 @@ void TextureUpdate(CGameManiaPlanet@ a,uint now) {
         try {
             RememberCollection(textureTitle,learnEnv);
             if (learnEnv!="Lagoon" && !IO::FileExists(TextureList(learnEnv))) RememberTextures(a,learnEnv);
-        } catch { print("PitStop | texture profile unavailable"); }
+        } catch { DiagnosticWarning("PitStop | texture profile unavailable"); }
         learnEnv="";
     }
     if (textureDone || textureEnv=="") return;

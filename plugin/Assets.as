@@ -82,7 +82,7 @@ void ProfileAssetGap(uint now) {
     if (now - assetLast > assetGap) assetGap = now - assetLast;
     assetLast = now;
     if (--assetFrames == 0)
-        print("PitStop | asset scan peak update gap (5 updates): " + assetGap + " ms");
+        DiagnosticLog("PitStop | asset scan peak update gap (5 updates): " + assetGap + " ms");
 }
 
 void CompareAssets() {
@@ -93,7 +93,7 @@ void CompareAssets() {
             if (AssetReady()) {
                 string blocks = blockFiles.Compare("Blocks");
                 assetDetails = "Disk: Items " + items + " | Blocks " + blocks + " | " + (Time::Now - begin) + " ms";
-                print("PitStop | " + assetDetails);
+                DiagnosticLog("PitStop | " + assetDetails);
             }
         }
     } catch { assetDetails = "Disk comparison failed"; }
@@ -120,7 +120,9 @@ void AssetPanel(CGameManiaPlanet@ app) {
         string blocks = RefreshAssetTree("Blocks");
         assetReport = "File index: Items " + items + " | Blocks " + blocks + " | total " + (Time::Now - begin) + " ms";
         assetDetails = "";
-        print("PitStop | " + assetReport);
+        if (items == "scan failed" || items == "unavailable" || blocks == "scan failed" || blocks == "unavailable")
+            DiagnosticWarning("PitStop | " + assetReport);
+        else DiagnosticLog("PitStop | " + assetReport);
     }
     UI::SameLine();
     if (UI::Button("Compare files")) {
@@ -140,7 +142,9 @@ uint assetStage, assetStarted, assetStepAt;
 void EndAssetTrip(const string &in message) {
     assetStage = 0;
     assetStatus = message;
-    print("PitStop | " + message);
+    if (message.StartsWith("Returned to ") || message == "Automatic return stopped.")
+        DiagnosticLog("PitStop | " + message);
+    else DiagnosticWarning("PitStop | " + message);
 }
 
 void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
@@ -186,7 +190,7 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
         if (!atTitle || !ready) return;
         assetStage = AssetViaMenu;
         assetStepAt = now;
-        print("PitStop | asset refresh reached " + id);
+        DiagnosticLog("PitStop | asset refresh reached " + id);
         return;
     }
     if (atCard) {
@@ -197,7 +201,7 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
         }
         if (now - assetStepAt < 250) return;
         assetStage = AssetReturning;
-        print("PitStop | asset refresh returning to " + assetHome);
+        DiagnosticLog("PitStop | asset refresh returning to " + assetHome);
         api.EnterTitle(assetHome);
         return;
     }
@@ -210,7 +214,7 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
     // Leave only the expected temporary title's main menu, once. Never cache the menu across updates.
     assetStage = AssetLeaving;
     assetStepAt = now;
-    print("PitStop | leaving temporary title menu " + id);
+    DiagnosticLog("PitStop | leaving temporary title menu " + id);
     app.MenuManager.MenuCustom_CurrentManiaApp.Menu_Quit();
 }
 
@@ -249,7 +253,7 @@ void AssetTripPanel(CGameManiaPlanet@ app) {
                 assetStarted = Time::Now;
                 assetStatus = "";
                 assetStage = AssetOutbound;
-                print("PitStop | asset refresh leaving " + home + " via " + assetVia);
+                DiagnosticLog("PitStop | asset refresh leaving " + home + " via " + assetVia);
                 app.ManiaPlanetScriptAPI.EnterTitle(assetVia);
                 break;
             }

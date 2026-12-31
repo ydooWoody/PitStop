@@ -69,7 +69,7 @@ void SwitchUpdate(CGameManiaPlanet@ a,uint now) {
             ClearSwitch("Map switch stopped. Check the menu and file.");
             return;
         }
-        print("PitStop | switch menu ready "+(now-switchStart)+" ms");
+        DiagnosticLog("PitStop | switch menu ready "+(now-switchStart)+" ms");
         SendTrack(a);
     } else if (racing && !loading && lastContext==int(CGameManiaPlanetScriptAPI::EContext::Solo)) {
         lastSwitch=now-switchStart;

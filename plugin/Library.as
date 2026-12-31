@@ -86,7 +86,7 @@ void ReadIndex() {
             reading=false;
             indexed=done;
             note="Select Reload to include new files.";
-            print("PitStop | local scan "+paths.Length+" paths in "+(Time::Now-begin)+" ms");
+            DiagnosticLog("PitStop | local scan "+paths.Length+" paths in "+(Time::Now-begin)+" ms");
             return;
         }
         IO::File f(file, IO::FileMode::Read);
@@ -105,7 +105,7 @@ void ReadIndex() {
             }
         }
         f.Close();
-        print("PitStop | indexed paths " + paths.Length + " in " + (Time::Now-begin) + " ms");
+        DiagnosticLog("PitStop | indexed paths " + paths.Length + " in " + (Time::Now-begin) + " ms");
         note = "Newest first. Changes appear automatically.";
     } catch {
         note = "Could not read the library. Reload to retry.";
@@ -147,7 +147,7 @@ void OpenLocal(uint i) {
         ChooseTrack(a,local,p);
     }
     note = "Sent to game. Check the active title if it does not open.";
-    print("PitStop | launch requested, replay=" + replay + ", result=" + int(ctl.LatestResult));
+    DiagnosticLog("PitStop | launch requested, replay=" + replay + ", result=" + int(ctl.LatestResult));
 }
 
 void Library() {

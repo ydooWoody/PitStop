@@ -37,7 +37,7 @@ void TitleSwap(CGameManiaPlanet@ a,uint now,uint gap,int ctx,bool title,bool pla
     if (now!=swapAt && gap>swapGap) swapGap=gap;
     if (ctx==15 && title && !menu) {
         LongEvent("Station switch to title menu",now-swapAt,swapGap);
-        print("PitStop | switch elapsed="+(now-swapAt)+" pending="+swapPeak);
+        DiagnosticLog("PitStop | switch elapsed="+(now-swapAt)+" pending="+swapPeak);
         swapAt=0;
         return;
     }
@@ -91,7 +91,7 @@ void LoadTimes(uint now,bool load,bool multi) {
             loadCount++;
             LongEvent(multi ? "Online map" : "Local map",elapsed,loadGap);
             if (elapsed>=1000)
-                print("PitStop | map total="+elapsed+" gaps1s="+loadGapTotal+" remaining="+(elapsed-loadGapTotal)+" reduced="+reduced);
+                DiagnosticLog("PitStop | map total="+elapsed+" gaps1s="+loadGapTotal+" remaining="+(elapsed-loadGapTotal)+" reduced="+reduced);
         }
     } else if (gap>=1000) LongEvent(phase+" update gap",gap,gap);
 }

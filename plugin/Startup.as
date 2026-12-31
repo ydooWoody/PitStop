@@ -30,7 +30,7 @@ void StartupRoute(CGameManiaPlanet@ a,uint now) {
             a.StartupManiaTitle=target;
             if (a.StartupManiaTitle==target) {
                 assignedTitle=target;
-                print("PitStop | native startup requested");
+                DiagnosticLog("PitStop | native startup requested");
             }
         }
     }
@@ -43,13 +43,13 @@ void StartupRoute(CGameManiaPlanet@ a,uint now) {
     if (lastContext!=1 || now-stationSince<50+attempts*550 ||
         a.ManiaPlanetScriptAPI.ActiveContext_ClassicDialogDisplayed) return;
     if (!Installed(a,target)) {
-        if (now-stationSince>2000) { print("PitStop | startup title unavailable"); target=""; }
+        if (now-stationSince>2000) { DiagnosticWarning("PitStop | startup title unavailable"); target=""; }
         else attempts++;
         return;
     }
     string id=target;
     if (++attempts>=9) target="";
-    print("PitStop | requesting "+id);
+    DiagnosticLog("PitStop | requesting "+id);
     a.ManiaPlanetScriptAPI.EnterTitle(id);
 }
 
@@ -72,7 +72,7 @@ void StartupCatalog(CGameManiaPlanet@ a,uint now) {
         if (a.ReplayRecordInfos.Length==0 || a.ReplayRecordInfos[0] is null) return;
         @shellRecord=a.ReplayRecordInfos[0];
         catalogAt=now;
-        print("PitStop | shell catalog "+a.ReplayRecordInfos.Length);
+        DiagnosticLog("PitStop | shell catalog "+a.ReplayRecordInfos.Length);
         if (bootRevision=="") {
             if (IO::FileExists(IO::FromStorageFolder("dirty.flag"))) { EndCatalog(); return; }
             // Capture filenames before title entry. Metadata validation must
@@ -88,7 +88,7 @@ void StartupCatalog(CGameManiaPlanet@ a,uint now) {
         lastNative=bootRevision;
         lastNativeAt=now;
         nativeScope=a.LoadedManiaTitle.TitleId+"|"+count;
-        print("PitStop | startup catalog "+count+" after "+(now-catalogAt)+" ms");
+        DiagnosticLog("PitStop | startup catalog "+count+" after "+(now-catalogAt)+" ms");
     }
     EndCatalog();
 }

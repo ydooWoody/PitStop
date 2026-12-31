@@ -35,7 +35,7 @@ class DiskList {
             }
             pending=false;
             valid=true;
-            print("PitStop | local baseline ready "+position);
+            DiagnosticLog("PitStop | local baseline ready "+position);
         } catch { pending=false; }
     }
     string Check(const string &in folder) {
@@ -61,7 +61,7 @@ class DiskList {
             position=0;
             pending=true;
         }
-        print("PitStop | "+folder+" metadata "+files.Length+" files in "+(Time::Now-begin)+" ms");
+        DiagnosticLog("PitStop | "+folder+" metadata "+files.Length+" files in "+(Time::Now-begin)+" ms");
         return "local-"+folder+serial;
     }
 }
@@ -141,14 +141,14 @@ bool RefreshIntercept(CMwStack &in stack, CMwNod@ node) {
             !UI::IsKeyDown(UI::Key::LeftShift) && !UI::IsKeyDown(UI::Key::RightShift)) {
             nativeHits++;
             wasCached=true;
-            print("PitStop | cached native refresh " + nativeHits);
+            DiagnosticLog("PitStop | cached native refresh " + nativeHits);
             return false;
         }
         lastNative = token;
         nativeScope = scope;
         lastNativeAt = Time::Now;
         nativeMisses++;
-        print("PitStop | native disk refresh, records=" + a.ReplayRecordInfos.Length);
+        DiagnosticLog("PitStop | native disk refresh, records=" + a.ReplayRecordInfos.Length);
     } catch { lastNative = ""; }
     return true;
 }
@@ -157,17 +157,17 @@ void InitFast() {
 #if MP4
     target=startTitle;
     bootRevision=LiveRevision(1);
-    print("PitStop | watcher at boot=" + (bootRevision!=""));
+    DiagnosticLog("PitStop | watcher at boot=" + (bootRevision!=""));
     try {
         Dev::InterceptProc("CGameDataFileManagerScript", "Replay_RefreshFromDisk", RefreshIntercept);
         hooked = true;
-        print("PitStop | monitoring Replay_RefreshFromDisk");
-    } catch { print("PitStop | callback unavailable: " + getExceptionInfo()); }
+        DiagnosticLog("PitStop | monitoring Replay_RefreshFromDisk");
+    } catch { DiagnosticWarning("PitStop | callback unavailable: " + getExceptionInfo()); }
     try {
         Dev::InterceptProc("CGameDataFileManagerScript","Map_RefreshFromDisk",MapRefresh);
         mapHook=true;
-        print("PitStop | monitoring Map_RefreshFromDisk");
-    } catch { print("PitStop | map callback unavailable: "+getExceptionInfo()); }
+        DiagnosticLog("PitStop | monitoring Map_RefreshFromDisk");
+    } catch { DiagnosticWarning("PitStop | map callback unavailable: "+getExceptionInfo()); }
     string file = IO::FromStorageFolder("enter.txt");
     if (IO::FileExists(file)) {
         try {
@@ -204,14 +204,14 @@ void StopFast() {
 void FastUpdate(CGameManiaPlanet@ a, uint now) {
 #if MP4
     if (mapStarted!=0) {
-        print("PitStop | map refresh to next update "+(now-mapStarted)+" ms, cached="+mapCached+" records="+a.ChallengeInfos.Length);
+        DiagnosticLog("PitStop | map refresh to next update "+(now-mapStarted)+" ms, cached="+mapCached+" records="+a.ChallengeInfos.Length);
         if (!mapCached && hadTitle && mapRevision!="" && (mapRevision.StartsWith("local-") || mapRevision==LiveRevision(2)))
             mapScope=a.LoadedManiaTitle.TitleId+"|"+a.ChallengeInfos.Length;
         mapStarted=0;
     }
     if (!hadTitle) mapRevision="";
     if (refreshAt!=0) {
-        print("PitStop | refresh to next update " + (now-refreshAt) + " ms, cached=" + wasCached);
+        DiagnosticLog("PitStop | refresh to next update " + (now-refreshAt) + " ms, cached=" + wasCached);
         if (!wasCached && hadTitle && lastNative!="" && (lastNative.StartsWith("local-") || lastNative==LiveRevision(1)))
             nativeScope=a.LoadedManiaTitle.TitleId+"|"+a.ReplayRecordInfos.Length;
         refreshAt=0;

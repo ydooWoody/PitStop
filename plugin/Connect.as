@@ -24,7 +24,7 @@ void ConnectUpdate(CGameManiaPlanet@ a,uint now) {
     if (hadTitle || stations) {
         connectDone=true;
         if (profileAt!=0 && now-profileAt>2000) {
-            print("PitStop | profile to shell exit "+(now-profileAt)+" ms, longest pending "+longestPending+" ms");
+            DiagnosticLog("PitStop | profile to shell exit "+(now-profileAt)+" ms, longest pending "+longestPending+" ms");
         }
         return;
     }

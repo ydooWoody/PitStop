@@ -61,7 +61,7 @@ void OnDestroyed() { StopFast(); Graphics(false); }
 
 void Main() {
     started = lastPhase = Time::Now;
-    print("PitStop | script started");
+    DiagnosticLog("PitStop | script started");
     InitFast();
 }
 
@@ -127,7 +127,7 @@ void Update(float dt) {
         channelPage=channels;
         hasMap=mapPresent;
         joined=connected;
-        print("PitStop | context "+lastContext+" channels="+channels+" map="+mapPresent+" online="+connected);
+        DiagnosticLog("PitStop | context "+lastContext+" channels="+channels+" map="+mapPresent+" online="+connected);
     }
 #endif
     bool load = api.ActiveContext == CGameManiaPlanetScriptAPI::EContext::SoloLoadScreen
@@ -152,7 +152,7 @@ void Update(float dt) {
         previous = phase + " " + (now - lastPhase) + " ms";
         lastPhase = now;
         phase = load ? "Loading" : web ? "Browser" : playing ? "Playground" : title ? "Title" : menu ? "Stations" : "Shell";
-        print("PitStop | +" + (now-started) + " ms | " + phase + " | previous " + previous);
+        DiagnosticLog("PitStop | +" + (now-started) + " ms | " + phase + " | previous " + previous);
         loading = load;
         browser = web;
         hadTitle = title;

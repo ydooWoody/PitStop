@@ -16,6 +16,7 @@ void AlignTurboClock(uint now) {
 #endif
 
 void Timing(const string &in message) {
+    if (!verboseConsoleDiagnostics) return;
 #if TURBO
     uint delta=uint(Time::Now)-anchorTick;
     if (anchorSecond!=0 && delta<120000) {
