@@ -56,6 +56,17 @@ void Graphics(bool low) {
 #endif
 }
 
+// Openplanet can enable an existing module without running Main again.
+void OnEnabled() {
+    if (!refreshStopped) return;
+    refreshStopped=false;
+    lastTick=0;
+    lastPhase=Time::Now;
+#if MP4
+    AttachRefreshCallbacks();
+#endif
+}
+
 void OnDisabled() { StopFast(); Graphics(false); }
 void OnDestroyed() { StopFast(); Graphics(false); }
 
@@ -73,6 +84,7 @@ void RecordFrame(uint gap) {
 }
 
 void Update(float dt) {
+    if (refreshStopped) return;
     uint now = Time::Now;
 #if MP4
     ProfileAssetGap(now);
@@ -168,6 +180,7 @@ void Update(float dt) {
     FastUpdate(a, now);
     SwitchUpdate(a,now);
 #if MP4
+    if (editPending) CheckEditorOpen(a,now);
     UpdateAssetTrip(a,now);
     if (assetStage==0 && (warmTextures || textureTitle!="")) TextureUpdate(a,now);
 #else

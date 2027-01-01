@@ -30,11 +30,13 @@ void SendTrack(CGameManiaPlanet@ a) {
 }
 
 void ChooseTrack(CGameManiaPlanet@ a,const string &in path,const string &in label) {
+    note="Map request blocked. Return to the title menu and close any dialogs.";
     if (waitingForMenu || awaitingTrack || a.Editor !is null || a.LoadedManiaTitle is null ||
         a.ManiaPlanetScriptAPI.ActiveContext_ClassicDialogDisplayed || loading || joined) return;
     bool replacing=OwnSolo(a);
     if (!replacing && (!ready || a.CurrentPlayground !is null || stations)) return;
     if (!IO::FileExists(IO::FromUserGameFolder(label))) { note="Map no longer available."; return; }
+    note="Opening local map...";
     soloTitle=a.LoadedManiaTitle.TitleId;
     nextTrack=path;
     nextTrackLabel=label;
@@ -72,6 +74,7 @@ void SwitchUpdate(CGameManiaPlanet@ a,uint now) {
         DiagnosticLog("PitStop | switch menu ready "+(now-switchStart)+" ms");
         SendTrack(a);
     } else if (racing && !loading && lastContext==int(CGameManiaPlanetScriptAPI::EContext::Solo)) {
+        note="Local map opened.";
         lastSwitch=now-switchStart;
         awaitingTrack=false;
         ownedSolo=true;

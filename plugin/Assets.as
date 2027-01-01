@@ -3,6 +3,7 @@
 class AssetFolder {
     dictionary@ baseline;
     uint previousCount;
+    bool replacements;
 
     string Compare(const string &in folder) {
         try {
@@ -42,6 +43,7 @@ class AssetFolder {
                 uint removed = previousCount + added - count;
                 result += " (" + added + " added, " + changed + " modified, " + removed + " removed)";
             }
+            if (changed > 0) replacements = true;
             @baseline = nextFiles;
             previousCount = count;
             return result;
@@ -57,6 +59,7 @@ bool assetBusy;
 uint assetFrames, assetLast, assetGap;
 
 bool AssetReady() {
+    if (refreshStopped) return false;
     auto app = cast<CGameManiaPlanet>(GetApp());
     if (app is null || loading || app.CurrentPlayground !is null) return false;
     auto editor = cast<CGameCtnEditorFree>(app.Editor);
@@ -100,8 +103,64 @@ void CompareAssets() {
     assetBusy = false;
 }
 
+string savedEditorMap, savedEditorTitle, editorNotice;
+uint editRequestedAt, editPrevious, editPeak;
+bool editPending;
+
+string LocalEditorPath(const string &in raw) {
+    string file = raw.Replace("\\", "/");
+    string root = IO::FromUserGameFolder("Maps").Replace("\\", "/");
+    if (root == "") return "";
+    if (!root.EndsWith("/")) root += "/";
+    if (file.ToLower().StartsWith(root.ToLower())) file = "Maps/" + file.SubStr(root.Length);
+    else if (!file.ToLower().StartsWith("maps/")) file = "Maps/" + file;
+    if (!LocalMapName(file) || file.Contains(" /") || file.Contains("./")) return "";
+    return file;
+}
+
+// Only retain the relative filename. Never hold a map, fid or editor over a title change.
+void RememberEditorMap(CGameManiaPlanet@ app) {
+    savedEditorMap = savedEditorTitle = "";
+    editorNotice = "Save first. If the file is unavailable, reopen through the game.";
+    auto editor = cast<CGameCtnEditorFree>(app.Editor);
+    if (editor is null || editor.Challenge is null || app.LoadedManiaTitle is null) return;
+    auto info = editor.Challenge.MapInfo;
+    if (info is null) return;
+    string name = string(info.FileName);
+    if (info.Fid !is null && string(info.Fid.FullFileName) != "") name = string(info.Fid.FullFileName);
+    string file = LocalEditorPath(name);
+    if (file == "" || !IO::FileExists(IO::FromUserGameFolder(file))) return;
+    if (TextureEnvironment(app.LoadedManiaTitle.TitleId) == "") return;
+    savedEditorMap = file;
+    savedEditorTitle = app.LoadedManiaTitle.TitleId;
+    editorNotice = "Saved file shortcut: " + file + ". Exit the editor yourself. This does not save changes.";
+}
+
+void CheckEditorOpen(CGameManiaPlanet@ app, uint now) {
+    if (!editPending) return;
+    if (now - editPrevious > editPeak) editPeak = now - editPrevious;
+    editPrevious = now;
+    if (now - editRequestedAt >= 60000 || joined || app.CurrentPlayground !is null ||
+        app.LoadedManiaTitle is null || app.LoadedManiaTitle.TitleId.ToLower() != savedEditorTitle.ToLower() ||
+        UI::IsKeyDown(UI::Key::Escape)) {
+        editorNotice = "Editor timing stopped. Check the game before retrying.";
+    } else {
+        if (!AssetReady()) return;
+        editorNotice = "Editor ready after request: " + (now - editRequestedAt) + " ms. Peak update gap: " + editPeak + " ms. Check the picker.";
+    }
+    editPending = false;
+    DiagnosticLog("PitStop | " + editorNotice);
+}
+
 void AssetPanel(CGameManiaPlanet@ app) {
     if (app is null || loading || app.CurrentPlayground !is null) return;
+    if (itemFiles.replacements || blockFiles.replacements)
+        UI::TextWrapped("Compare found files changed in place this session. The game can keep old models. Check a new placement. If stale, save your map and restart manually or use a new filename.");
+    if (editorNotice != "") {
+        UI::TextWrapped(editorNotice);
+        if (!editPending && UI::Button("Dismiss##editorNotice")) editorNotice = "";
+    }
+    if (editPending) return;
     if (app.Editor is null) {
         AssetTripPanel(app);
         return;
@@ -130,13 +189,15 @@ void AssetPanel(CGameManiaPlanet@ app) {
         assetDetails = "";
         startnew(CompareAssets);
     }
-    UI::TextWrapped("File index only. For a stale picker, save and exit to Stations, then open PitStop > Refresh editor inventory.");
+    UI::TextWrapped("File index only. For a stale picker, save and exit, then use Refresh editor inventory from the title menu or Stations.");
+    if (UI::Button("Remember saved map")) RememberEditorMap(app);
     if (assetReport != "") UI::TextWrapped(assetReport);
     if (assetDetails != "") UI::TextWrapped(assetDetails);
 }
-// Title changes are opt-in at Stations only. Never quit a map or answer a dialog.
+// Only start from a menu on explicit request. Never quit a map or answer a dialog.
+uint tripPrevious, tripPeak;
 string assetHome, assetVia, assetStatus;
-const uint AssetOutbound = 1, AssetViaMenu = 2, AssetLeaving = 3, AssetReturning = 4, AssetAtStations = 5;
+const uint AssetOutbound = 1, AssetViaMenu = 2, AssetLeaving = 3, AssetReturning = 4, AssetAtStations = 5, AssetExitHome = 6, AssetHomeCard = 7;
 uint assetStage, assetStarted, assetStepAt;
 
 void EndAssetTrip(const string &in message) {
@@ -150,7 +211,10 @@ void EndAssetTrip(const string &in message) {
 void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
     if (assetStage == 0) return;
     auto api = app.ManiaPlanetScriptAPI;
-    if (app.Editor !is null || app.CurrentPlayground !is null || api.CurrentMap !is null ||
+    if (now - tripPrevious > tripPeak) tripPeak = now - tripPrevious;
+    tripPrevious = now;
+    if (api is null || api.CurrentServerLogin != "" || joined || waitingForMenu || awaitingTrack || directTitle != "" ||
+        app.Editor !is null || app.CurrentPlayground !is null || api.CurrentMap !is null ||
         loading || browser || channelPage || UI::IsKeyDown(UI::Key::Escape)) {
         EndAssetTrip("Stopped automatic return. Original title: " + assetHome);
         return;
@@ -179,9 +243,26 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
         assetStepAt = now;
         return;
     }
+    if (assetStage == AssetExitHome || assetStage == AssetHomeCard) {
+        if (!home || (assetStage == AssetHomeCard && !atCard)) {
+            EndAssetTrip("Stopped refresh after leaving the expected title or card.");
+            return;
+        }
+        if (!atCard) return;
+        if (assetStage == AssetExitHome) {
+            assetStage = AssetHomeCard;
+            assetStepAt = now;
+            return;
+        }
+        if (now - assetStepAt < 250) return;
+        assetStage = AssetOutbound;
+        DiagnosticLog("PitStop | original title to Stations " + (now - assetStarted) + " ms");
+        api.EnterTitle(assetVia);
+        return;
+    }
     if (assetStage == AssetReturning) {
         if (home && atTitle && ready)
-            EndAssetTrip("Returned to " + assetHome + " in " + (now - assetStarted) + " ms. Reopen your map to check the picker.");
+            EndAssetTrip("Returned to " + assetHome + " in " + (now - assetStarted) + " ms. Peak update gap: " + tripPeak + " ms. Reopen your map to check the picker.");
         return;
     }
     if (home) return;
@@ -190,7 +271,7 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
         if (!atTitle || !ready) return;
         assetStage = AssetViaMenu;
         assetStepAt = now;
-        DiagnosticLog("PitStop | asset refresh reached " + id);
+        DiagnosticLog("PitStop | asset refresh reached " + id + " at " + (now - assetStarted) + " ms");
         return;
     }
     if (atCard) {
@@ -201,7 +282,7 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
         }
         if (now - assetStepAt < 250) return;
         assetStage = AssetReturning;
-        DiagnosticLog("PitStop | asset refresh returning to " + assetHome);
+        DiagnosticLog("PitStop | asset refresh returning to " + assetHome + " at " + (now - assetStarted) + " ms");
         api.EnterTitle(assetHome);
         return;
     }
@@ -221,7 +302,7 @@ void UpdateAssetTrip(CGameManiaPlanet@ app, uint now) {
 void AssetTripPanel(CGameManiaPlanet@ app) {
     if (assetStage != 0) {
         UI::TextWrapped("Reloading " + assetHome + " via " + assetVia + ". Answer any game prompts.");
-        if (assetStage == AssetLeaving && Time::Now - assetStepAt > 5000) UI::TextWrapped("If the title menu stays open, click Back to return.");
+        if ((assetStage == AssetLeaving || assetStage == AssetExitHome) && Time::Now - assetStepAt > 5000) UI::TextWrapped("If the title menu stays open, click Back to return.");
         if (UI::Button("Stop automatic return")) EndAssetTrip("Automatic return stopped.");
         return;
     }
@@ -229,16 +310,44 @@ void AssetTripPanel(CGameManiaPlanet@ app) {
         UI::TextWrapped(assetStatus);
         if (UI::Button("Dismiss##asset")) assetStatus = "";
     }
-    if (!stations || lastContext != 1 || browser || channelPage || loading || app.Editor !is null ||
+    if (joined || waitingForMenu || awaitingTrack || directTitle != "" || assetBusy ||
+        browser || channelPage || loading || app.Editor !is null ||
         app.CurrentPlayground !is null || app.LoadedManiaTitle is null ||
         app.ManiaPlanetScriptAPI is null || app.ManiaPlanetScriptAPI.CurrentMap !is null ||
         app.ManiaPlanetScriptAPI.ActiveContext_ClassicDialogDisplayed) return;
-    if (!UI::TreeNode("Refresh editor inventory")) return;
+    auto api = app.ManiaPlanetScriptAPI;
+    if (api.CurrentServerLogin != "" || api.ActiveContext_ManialinkBrowserDisplayed || UI::IsKeyDown(UI::Key::Escape)) return;
+    bool card = stations && api.ActiveContext_MenuStationsDisplayed && api.ActiveContext == CGameManiaPlanetScriptAPI::EContext::MenuManiaPlanet;
+    bool menu = !stations && ready && !api.ActiveContext_MenuStationsDisplayed &&
+        api.ActiveContext == CGameManiaPlanetScriptAPI::EContext::MenuCustom &&
+        app.ManiaTitleControlScriptAPI !is null && app.ManiaTitleControlScriptAPI.IsReady &&
+        app.MenuManager !is null && app.MenuManager.MenuCustom_CurrentManiaApp !is null;
+    if (!card && !menu) return;
     string home = app.LoadedManiaTitle.TitleId;
+    if (menu && savedEditorMap != "" && savedEditorTitle.ToLower() == home.ToLower()) {
+        UI::TextWrapped(savedEditorMap);
+        if (UI::Button("Reopen saved map")) {
+            if (!LocalMapName(savedEditorMap) || !IO::FileExists(IO::FromUserGameFolder(savedEditorMap))) {
+                editorNotice = "Saved map missing. Open it through the game.";
+                savedEditorMap = "";
+                return;
+            }
+            editPending = true;
+            editRequestedAt = editPrevious = Time::Now;
+            editPeak = 0;
+            editorNotice = "Requested editor. Escape stops timing.";
+            app.ManiaTitleControlScriptAPI.EditMap(wstring(savedEditorMap.SubStr(5).Replace("/", "\\")), "", "");
+            return;
+        }
+        UI::SameLine();
+        if (UI::Button("Forget map")) savedEditorMap = editorNotice = "";
+    }
+    if (!UI::TreeNode("Refresh editor inventory")) return;
     string env = TextureEnvironment(home);
     if (env == "") {
         UI::TextWrapped("Requires an official TM2 environment. Current title: " + home);
     } else {
+        UI::TextWrapped("For new or removed files. Same-name edits can stay cached. Save first and restart manually if a model stays stale.");
         // Steam can supply an empty TitleIdsInstalled list even with all four stations.
         UI::TextWrapped("Reload " + env + " via another title you own. PitStop will return automatically. Close F3 for game prompts. Choose an installed title:");
         string[] choices = {"Lagoon", "Stadium", "Canyon", "Valley"};
@@ -250,11 +359,13 @@ void AssetTripPanel(CGameManiaPlanet@ app) {
             if (UI::Button("Via " + choices[i])) {
                 assetHome = home;
                 assetVia = "TM" + choices[i] + "@nadeo";
-                assetStarted = Time::Now;
+                assetStarted = tripPrevious = assetStepAt = Time::Now;
+                tripPeak = 0;
                 assetStatus = "";
-                assetStage = AssetOutbound;
+                assetStage = card ? AssetOutbound : AssetExitHome;
                 DiagnosticLog("PitStop | asset refresh leaving " + home + " via " + assetVia);
-                app.ManiaPlanetScriptAPI.EnterTitle(assetVia);
+                if (card) api.EnterTitle(assetVia);
+                else app.MenuManager.MenuCustom_CurrentManiaApp.Menu_Quit();
                 break;
             }
         }

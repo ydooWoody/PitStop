@@ -1,3 +1,5 @@
+bool refreshStopped;
+uint refreshGeneration;
 string revision, lastNative, nativeScope, target;
 uint pollAt, lastNativeAt, nativeHits, nativeMisses, stationSince;
 bool live, hooked, quick = true;
@@ -81,6 +83,7 @@ string mapRevision, mapScope;
 uint mapAt, mapStarted, mapHits, mapMisses;
 
 bool MapRefresh(CMwStack &in stack, CMwNod@ node) {
+    if (refreshStopped) return true;
     try {
         auto a=cast<CGameManiaPlanet>(GetApp());
         if (a is null || a.LoadedManiaTitle is null || a.Editor !is null || a.CurrentPlayground !is null) {
@@ -125,11 +128,14 @@ string LiveRevision(uint kind=0) {
 }
 
 bool RefreshIntercept(CMwStack &in stack, CMwNod@ node) {
+    if (refreshStopped) return true;
     try {
         refreshAt=Time::Now;
-        string token = LiveRevision(1);
 #if MP4
-        if (token=="") token=RefreshToken(1,quick);
+        // RefreshToken already checks the watcher before trying local metadata.
+        string token = RefreshToken(1,quick);
+#else
+        string token = LiveRevision(1);
 #endif
         auto a = cast<CGameManiaPlanet>(GetApp());
         if (a is null || a.LoadedManiaTitle is null) return true;
@@ -153,21 +159,32 @@ bool RefreshIntercept(CMwStack &in stack, CMwNod@ node) {
     return true;
 }
 
+#if MP4
+void AttachRefreshCallbacks() {
+    if (!hooked) {
+        try {
+            Dev::InterceptProc("CGameDataFileManagerScript", "Replay_RefreshFromDisk", RefreshIntercept);
+            hooked = true;
+            DiagnosticLog("PitStop | monitoring Replay_RefreshFromDisk");
+        } catch { DiagnosticWarning("PitStop | callback unavailable: " + getExceptionInfo()); }
+    }
+    if (!mapHook) {
+        try {
+            Dev::InterceptProc("CGameDataFileManagerScript","Map_RefreshFromDisk",MapRefresh);
+            mapHook=true;
+            DiagnosticLog("PitStop | monitoring Map_RefreshFromDisk");
+        } catch { DiagnosticWarning("PitStop | map callback unavailable: "+getExceptionInfo()); }
+    }
+}
+#endif
+
 void InitFast() {
+    refreshStopped=false;
 #if MP4
     target=startTitle;
     bootRevision=LiveRevision(1);
     DiagnosticLog("PitStop | watcher at boot=" + (bootRevision!=""));
-    try {
-        Dev::InterceptProc("CGameDataFileManagerScript", "Replay_RefreshFromDisk", RefreshIntercept);
-        hooked = true;
-        DiagnosticLog("PitStop | monitoring Replay_RefreshFromDisk");
-    } catch { DiagnosticWarning("PitStop | callback unavailable: " + getExceptionInfo()); }
-    try {
-        Dev::InterceptProc("CGameDataFileManagerScript","Map_RefreshFromDisk",MapRefresh);
-        mapHook=true;
-        DiagnosticLog("PitStop | monitoring Map_RefreshFromDisk");
-    } catch { DiagnosticWarning("PitStop | map callback unavailable: "+getExceptionInfo()); }
+    AttachRefreshCallbacks();
     string file = IO::FromStorageFolder("enter.txt");
     if (IO::FileExists(file)) {
         try {
@@ -187,18 +204,36 @@ void InitFast() {
 }
 
 void StopFast() {
+    // Stop accepting work before detaching only our own intercepts.
+    refreshStopped=true;
+    refreshGeneration++;
+    refreshAt=0;
+    reading=false;
+    indexed=false;
+    ClearSwitch("");
 #if MP4
-    EndCatalog();
-    ReleaseStartup(cast<CGameManiaPlanet>(GetApp()));
+    localMaps.pending=localReplays.pending=false;
+    localMaps.valid=localReplays.valid=false;
+    mapStarted=0;
+    mapRevision=lastNative="";
+    assetStage=assetFrames=0;
+    editPending=assetBusy=false;
+    target="";
     if (mapHook) {
-        try { Dev::ResetInterceptProc("CGameDataFileManagerScript","Map_RefreshFromDisk",MapRefresh); } catch {}
-        mapHook=false;
+        try {
+            Dev::ResetInterceptProc("CGameDataFileManagerScript","Map_RefreshFromDisk",MapRefresh);
+            mapHook=false;
+        } catch { DiagnosticWarning("PitStop | map callback cleanup failed: "+getExceptionInfo()); }
     }
-#endif
     if (hooked) {
-        try { Dev::ResetInterceptProc("CGameDataFileManagerScript", "Replay_RefreshFromDisk", RefreshIntercept); } catch {}
-        hooked=false;
+        try {
+            Dev::ResetInterceptProc("CGameDataFileManagerScript","Replay_RefreshFromDisk",RefreshIntercept);
+            hooked=false;
+        } catch { DiagnosticWarning("PitStop | replay callback cleanup failed: "+getExceptionInfo()); }
     }
+    EndCatalog();
+    if (assignedTitle!="") ReleaseStartup(cast<CGameManiaPlanet>(GetApp()));
+#endif
 }
 
 void FastUpdate(CGameManiaPlanet@ a, uint now) {
@@ -233,7 +268,7 @@ void FastUpdate(CGameManiaPlanet@ a, uint now) {
 }
 
 void BeginRead() {
-    if (reading) return;
+    if (refreshStopped || reading) return;
     reading=true;
     startnew(CoroutineFunc(ReadIndex));
 }

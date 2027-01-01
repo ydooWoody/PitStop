@@ -1,5 +1,7 @@
 array<string> paths, keys;
-array<uint> hits;
+array<uint> hits, mapRows;
+bool searchMaps;
+uint searchStarted, searchSteps;
 uint cursor, page;
 bool reading, indexed, absolute;
 string query, needle;
@@ -11,6 +13,7 @@ void AddLocalPath(const string &in p) {
     if (((k.StartsWith("replays/") && k.EndsWith(".replay.gbx")) ||
         (k.StartsWith("maps/") && (k.EndsWith(".map.gbx") || k.EndsWith(".challenge.gbx"))))
         && !p.Contains("/../") && !p.Contains(":") && !p.Contains("\\")) {
+        if (k.StartsWith("maps/")) mapRows.InsertLast(paths.Length);
         paths.InsertLast(p);
         keys.InsertLast(k);
     }
@@ -21,6 +24,7 @@ bool ScanLocal(const string &in folder) {
     if (!IO::FolderExists(base)) return true;
     if (!base.EndsWith("/")) base+="/";
     auto list=IO::IndexFolder(base,true);
+    uint generation=refreshGeneration;
     uint slice=Time::Now;
     for (uint i=0;i<list.Length;i++) {
         string file=list[i].Replace("\\","/");
@@ -28,6 +32,7 @@ bool ScanLocal(const string &in folder) {
         AddLocalPath(folder+"/"+file);
         if (i%512==511 || Time::Now-slice>=2) {
             yield();
+            if (refreshStopped || generation!=refreshGeneration) return false;
             if (loading || racing || !visible || !UI::IsOverlayShown()) return false;
             slice=Time::Now;
         }
@@ -45,16 +50,21 @@ bool SnapshotReady() {
 }
 
 void ReadIndex() {
+    if (refreshStopped) return;
+    uint generation=refreshGeneration;
     reading = true;
-    revision = LiveRevision();
+    indexed = false;
+    note = "";
     uint begin = Time::Now;
     try {
+        revision = mapsOnly ? "" : LiveRevision();
         if (!mapsOnly && !SnapshotReady()) {
             IO::File request(IO::FromStorageFolder("request.txt"), IO::FileMode::Write);
             request.Write(revision);
             request.Close();
             while (!SnapshotReady()) {
                 sleep(50);
+                if (refreshStopped || generation!=refreshGeneration) return;
                 if (loading || racing || Time::Now-begin>2500) {
                     reading=false;
                     note="Index busy. Reload when ready.";
@@ -72,20 +82,22 @@ void ReadIndex() {
     }
     paths.Resize(0);
     keys.Resize(0);
-    hits.Resize(0);
-    page = cursor = 0;
+    mapRows.Resize(0);
+    ResetSearch(false);
     string file = IO::FromStorageFolder("library.txt");
     try {
         if (mapsOnly || revision=="") {
-            indexed=false;
             bool done=ScanLocal("Maps");
             if (done && !mapsOnly) {
                 yield();
+                if (refreshStopped || generation!=refreshGeneration) return;
                 done=!loading && !racing && visible && UI::IsOverlayShown() && ScanLocal("Replays");
             }
+            if (generation!=refreshGeneration) return;
             reading=false;
+            searchStarted=Time::Now;
             indexed=done;
-            note="Select Reload to include new files.";
+            note=done ? "Select Reload to include new files." : "Scan interrupted. Choose a library to retry.";
             DiagnosticLog("PitStop | local scan "+paths.Length+" paths in "+(Time::Now-begin)+" ms");
             return;
         }
@@ -96,6 +108,7 @@ void ReadIndex() {
             AddLocalPath(p);
             if (paths.Length % 1024 == 0 || Time::Now - slice >= 2) {
                 yield();
+                if (refreshStopped || generation!=refreshGeneration) { f.Close(); return; }
                 if (loading || racing || !visible || !UI::IsOverlayShown()) {
                     f.Close();
                     reading=indexed=false;
@@ -107,22 +120,46 @@ void ReadIndex() {
         f.Close();
         DiagnosticLog("PitStop | indexed paths " + paths.Length + " in " + (Time::Now-begin) + " ms");
         note = "Newest first. Changes appear automatically.";
+        searchStarted=Time::Now;
+        indexed = true;
     } catch {
-        note = "Could not read the library. Reload to retry.";
+        note = "Could not read the library. Choose a library to retry.";
         revision="";
     }
-    indexed = true;
     reading = false;
 }
 
+// Keep real library indices in hits so a filtered row always launches its own file.
+uint SearchCount() {
+    return searchMaps ? mapRows.Length : keys.Length;
+}
+
+uint SearchRow(uint row) {
+    return searchMaps ? mapRows[row] : row;
+}
+
+void ResetSearch(bool onlyMaps) {
+    searchMaps = onlyMaps;
+    searchStarted = Time::Now;
+    searchSteps = 0;
+    page = cursor = 0;
+    hits.Resize(0);
+}
+
 void SearchStep() {
-    if (!indexed || reading || cursor >= keys.Length) return;
-    if (needle=="") { cursor=keys.Length; return; }
+    if (!indexed || reading) return;
+    uint total = SearchCount();
+    if (cursor >= total) return;
+    if (needle=="") { cursor=total; return; }
+    searchSteps++;
     uint end = cursor + 1536;
-    while (cursor < keys.Length && cursor < end) {
-        if (keys[cursor].Contains(needle)) hits.InsertLast(cursor);
+    while (cursor < total && cursor < end) {
+        uint i = searchMaps ? mapRows[cursor] : cursor;
+        if (keys[i].Contains(needle)) hits.InsertLast(i);
         cursor++;
     }
+    if (cursor == total && verboseConsoleDiagnostics)
+        DiagnosticLog("PitStop | search rows="+total+" hits="+hits.Length+" updates="+searchSteps+" elapsed="+(Time::Now-searchStarted)+" ms");
 }
 
 void OpenLocal(uint i) {
@@ -135,16 +172,17 @@ void OpenLocal(uint i) {
 #endif
     if (ctl is null || !ctl.IsReady) return;
     string p = paths[i];
-    if (!IO::FileExists(IO::FromUserGameFolder(p))) {
+    bool replay = keys[i].StartsWith("replays/");
+    if (replay && !IO::FileExists(IO::FromUserGameFolder(p))) {
         note = "Missing file. Refresh the index.";
         return;
     }
-    bool replay = keys[i].StartsWith("replays/");
     string local = p.SubStr(replay ? 8 : 5).Replace("/", "\\");
     if (absolute) local = IO::FromUserGameFolder(p);
     if (replay) ctl.ViewReplay(local);
     else {
         ChooseTrack(a,local,p);
+        if (!awaitingTrack && !waitingForMenu) return;
     }
     note = "Sent to game. Check the active title if it does not open.";
     DiagnosticLog("PitStop | launch requested, replay=" + replay + ", result=" + int(ctl.LatestResult));
@@ -178,15 +216,18 @@ void Library() {
         BeginRead();
         return;
     }
-    if (!indexed) return;
+    if (!indexed) {
+        if (note!="") UI::TextWrapped(note);
+        return;
+    }
     if (!switching) UI::SameLine();
-    UI::Text((needle=="" ? paths.Length : hits.Length) + " matches  |  " + cursor + " / " + paths.Length + " searched");
+    if (searchMaps != switching) ResetSearch(switching);
+    UI::Text((needle=="" ? SearchCount() : hits.Length) + " matches  |  " + cursor + " / " + SearchCount() + " searched");
     string next = UI::InputText("Search paths", query);
     if (query != next) {
         query = next;
         needle = query.ToLower();
-        page = cursor = 0;
-        hits.Resize(0);
+        ResetSearch(switching);
     }
     UI::SameLine();
     absolute = UI::Checkbox("Full path", absolute);
@@ -195,13 +236,13 @@ void Library() {
     if (page > 0 && UI::Button("Previous")) page--;
     if (page > 0) UI::SameLine();
     UI::Text("Page " + (page+1));
-    uint matches=needle=="" ? paths.Length : hits.Length;
+    uint matches=needle=="" ? SearchCount() : hits.Length;
     if ((page+1)*rows < matches) {
         UI::SameLine();
         if (UI::Button("Next")) page++;
     }
     for (uint n = page*rows; n < matches && n < (page+1)*rows; n++) {
-        uint i = needle=="" ? n : hits[n];
+        uint i = needle=="" ? SearchRow(n) : hits[n];
         if (switching && keys[i].StartsWith("maps/")) {
             if (UI::Button("Switch##"+i)) {
                 string local=absolute ? IO::FromUserGameFolder(paths[i]) : paths[i].SubStr(5).Replace("/","\\");
